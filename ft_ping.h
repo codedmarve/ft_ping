@@ -2,11 +2,13 @@
 # define FT_PING
 
 #define _POSIX_C_SOURCE 200112L
+#define _DEFAULT_SOURCE
 
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netinet/ip_icmp.h>
+#include <netinet/ip.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>

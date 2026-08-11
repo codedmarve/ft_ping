@@ -21,6 +21,7 @@ void	build_icmp_echo(struct icmp_packet *pkt, int seq)
 
 	pkt->hdr.checksum = 0;
 	pkt->hdr.checksum = checksum(pkt, sizeof(*pkt));
+	// printf("checksum = %d, rechecksum == %d\n", pkt->hdr.checksum, checksum(pkt, sizeof(*pkt)));
 }
 
 unsigned short checksum(void *b, int len)
