@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 #include <netinet/ip_icmp.h>
 #include <netinet/ip.h>
+#include <sys/time.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,13 +18,53 @@
 
 #define BUF_SIZE 1024
 
+/* visual for the icmphdr struct defined in <netinet/ip_icmp.h
+
+struct icmphdr {
+    uint8_t  type;
+    uint8_t  code;
+    uint16_t checksum;
+    union {
+        struct {
+            uint16_t id;
+            uint16_t sequence;
+        } echo;
+        uint32_t gateway;
+        struct {
+            uint16_t unused;
+            uint16_t mtu;
+        } frag;
+    } un;
+};
+
+visual for the icmphdr struct defined in <netinet/ip.h>
+
+struct ip {
+#if __BYTE_ORDER == __LITTLE_ENDIAN
+    unsigned int ip_hl:4;        // header length (in 32-bit words)
+    unsigned int ip_v:4;         // version
+#elif __BYTE_ORDER == __BIG_ENDIAN
+    unsigned int ip_v:4;         // version
+    unsigned int ip_hl:4;        // header length (in 32-bit words)
+#endif
+    uint8_t  ip_tos;             // type of service
+    unsigned short ip_len;       // total length (header + data)
+    unsigned short ip_id;        // identification (for fragmentation)
+    unsigned short ip_off;       // fragment offset field
+    uint8_t  ip_ttl;             // time to live
+    uint8_t  ip_p;               // protocol (TCP=6, UDP=17, ICMP=1...)
+    unsigned short ip_sum;       // header checksum
+    struct in_addr ip_src, ip_dst; // source and dest address
+}; */
+
 struct icmp_packet {
     struct icmphdr hdr;
     char msg[56];   // arbitrary payload, real ping uses 56 bytes of data
 };
 
-void	init_hints(struct addrinfo *hints);
-void	build_icmp_echo(struct icmp_packet *pkt, int seq);
-unsigned short checksum(void *b, int len);
+void				init_hints(struct addrinfo *hints);
+void				build_icmp_echo(struct icmp_packet *pkt, int seq);
+unsigned short		checksum(void *b, int len);
+double				calc_rrt(struct timeval start);
 
 #endif

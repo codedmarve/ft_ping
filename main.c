@@ -10,7 +10,9 @@ int main(int argc, char** argv)
 	struct icmp_packet pkt;
 	struct icmphdr *icmp_hdr;
 	struct ip *ip_hdr;
+	// struct timeval *tv;
 	char ipstr[INET_ADDRSTRLEN];
+	// double rrt;
 	socklen_t fromlen;
 	int status;
 	int ip_header_len;
@@ -46,11 +48,15 @@ int main(int argc, char** argv)
 	build_icmp_echo(&pkt, 1);
 	sendto(socketfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)dest, sizeof(*dest));
 
+	
 	fromlen = sizeof(from);
 	nread = recvfrom(socketfd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &fromlen);
 	ip_hdr = (struct ip *)buf;
 	ip_header_len = ip_hdr->ip_hl * 4;
 	icmp_hdr = (struct icmphdr *)(buf + ip_header_len);
+	// tv = (struct timeval *)(buf + ip_header_len + sizeof(struct icmphdr));
+	// rrt = calc_rrt(*tv);
+	// printf("round trip time = %f\n", rrt);
 	if (icmp_hdr->type == ICMP_ECHOREPLY && icmp_hdr->un.echo.id == pkt.hdr.un.echo.id \
 			&& icmp_hdr->un.echo.sequence == pkt.hdr.un.echo.sequence
 			&& checksum(icmp_hdr, nread - ip_header_len) == 0) {
