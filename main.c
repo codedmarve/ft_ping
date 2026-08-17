@@ -10,9 +10,10 @@ int main(int argc, char** argv)
 	struct icmp_packet pkt;
 	struct icmphdr *icmp_hdr;
 	struct ip *ip_hdr;
-	// struct timeval *tv;
+	struct timeval *tv;
 	char ipstr[INET_ADDRSTRLEN];
-	// double rrt;
+	double rtt;
+	size_t seq;
 	socklen_t fromlen;
 	int status;
 	int ip_header_len;
@@ -45,29 +46,36 @@ int main(int argc, char** argv)
 		return 1;
 	}
 	
-	build_icmp_echo(&pkt, 1);
-	sendto(socketfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)dest, sizeof(*dest));
+	seq = 0;
+	while (1)
+	{
 
+		build_icmp_echo(&pkt, ++seq);
+		sendto(socketfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)dest, sizeof(*dest));
 	
-	fromlen = sizeof(from);
-	nread = recvfrom(socketfd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &fromlen);
-	ip_hdr = (struct ip *)buf;
-	ip_header_len = ip_hdr->ip_hl * 4;
-	icmp_hdr = (struct icmphdr *)(buf + ip_header_len);
-	// tv = (struct timeval *)(buf + ip_header_len + sizeof(struct icmphdr));
-	// rrt = calc_rrt(*tv);
-	// printf("round trip time = %f\n", rrt);
-	if (icmp_hdr->type == ICMP_ECHOREPLY && icmp_hdr->un.echo.id == pkt.hdr.un.echo.id \
-			&& icmp_hdr->un.echo.sequence == pkt.hdr.un.echo.sequence
-			&& checksum(icmp_hdr, nread - ip_header_len) == 0) {
-
-    	printf("Got reply, id=%d seq=%d\n", ntohs(icmp_hdr->un.echo.id), ntohs(icmp_hdr->un.echo.sequence));
+		
+		fromlen = sizeof(from);
+		nread = recvfrom(socketfd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &fromlen);
+		ip_hdr = (struct ip *)buf;
+		ip_header_len = ip_hdr->ip_hl * 4;
+		icmp_hdr = (struct icmphdr *)(buf + ip_header_len);
+		tv = (struct timeval *)(buf + ip_header_len + sizeof(struct icmphdr));
+		calc_rtt(*tv, &rtt);
+		
+		if (icmp_hdr->type == ICMP_ECHOREPLY && icmp_hdr->un.echo.id == pkt.hdr.un.echo.id \
+				&& icmp_hdr->un.echo.sequence == pkt.hdr.un.echo.sequence
+				&& checksum(icmp_hdr, nread - ip_header_len) == 0) {
+	
+					printf("%lu bytes from %s: icmp_seq=%d time= %.2f ms\n", nread - ip_header_len, ipstr, ntohs(icmp_hdr->un.echo.sequence), rtt);
+		}
+		
+		sleep(1);
 	}
+
 	// printf("rechecksum = %d\n", checksum(icmp_hdr, sizeof(*icmp_hdr)));
 	(void)ip_hdr;
 	
 	// printf("PING %s (%s): 56 data bytes\n", argv[1], ipstr);
-	printf("read = %lu\n", nread);
 
 	freeaddrinfo(result);
 	close(socketfd);

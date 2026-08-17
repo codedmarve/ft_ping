@@ -65,6 +65,6 @@ struct icmp_packet {
 void				init_hints(struct addrinfo *hints);
 void				build_icmp_echo(struct icmp_packet *pkt, int seq);
 unsigned short		checksum(void *b, int len);
-double				calc_rrt(struct timeval start);
+void				calc_rtt(struct timeval start, double *rtt);
 
 #endif
