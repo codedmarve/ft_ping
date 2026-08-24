@@ -8,15 +8,34 @@ void	init_hints(struct addrinfo *hints)
 	hints->ai_flags = 0;
 	hints->ai_protocol = IPPROTO_ICMP;
 }
+void	init_rtts(rtt_data *rtts)
+{
+	rtts->min = -1;
+	rtts->max = 0;
+	rtts->mean = 0;
+	rtts->total_rtt = 0;
+	rtts->total_rttsq = 0;
+}
 
-void calc_rtt(struct timeval start, double *rtt)
+void calc_rtt(struct timeval start, rtt_data *rtts)
 {
 	struct timeval end;
 	long long us;
 
 	gettimeofday(&end, NULL);
 	us = (end.tv_sec - start.tv_sec) * 1000000LL + (end.tv_usec - start.tv_usec);
-	*rtt = us / 1000.0;
+	rtts->rtt = us / 1000.0;
+
+	rtts->total_rtt += rtts->rtt;
+	rtts->total_rttsq +=  rtts->rtt * rtts->rtt;
+	
+	if (rtts->min == -1)
+		rtts->min = rtts->rtt;
+	else if (rtts->rtt < rtts->min)
+		rtts->min = rtts->rtt;
+		
+	if (rtts->rtt > rtts->max)
+		rtts->max = rtts->rtt;
 }
 
 void	build_icmp_echo(struct icmp_packet *pkt, int seq)

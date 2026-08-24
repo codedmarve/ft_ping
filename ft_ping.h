@@ -10,11 +10,13 @@
 #include <netinet/ip_icmp.h>
 #include <netinet/ip.h>
 #include <sys/time.h>
+#include <math.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
+#include <signal.h>
 
 #define BUF_SIZE 1024
 
@@ -62,9 +64,24 @@ struct icmp_packet {
     char msg[56];   // arbitrary payload, real ping uses 56 bytes of data
 };
 
+typedef struct rtt_data {
+
+	float			rtt;
+	float			min;
+	float			max;
+	double			mean;
+	double			m_sqr;
+	double			variance;
+	double			stddev;
+	double			total_rtt;
+	double			total_rttsq;
+
+} rtt_data;
+
 void				init_hints(struct addrinfo *hints);
 void				build_icmp_echo(struct icmp_packet *pkt, int seq);
 unsigned short		checksum(void *b, int len);
-void				calc_rtt(struct timeval start, double *rtt);
+void				init_rtts(rtt_data *rtts);
+void 				calc_rtt(struct timeval start, rtt_data *rtts);
 
 #endif

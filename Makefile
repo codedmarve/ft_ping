@@ -11,11 +11,10 @@ LIBFTDIR	=		libft/
 LIBFTA		=		libft.a
 
 
-all:		$(NAME)
+all:	$(NAME)
 
-$(NAME):	$(LIBFTA)
-	@$(CC) $(CFLAGS) $(SRC) $(LIBFTA) -o $(NAME)
-	@rm -f $(LIBFTA)
+$(NAME):	$(SRC) $(LIBFTA)
+	@$(CC) $(CFLAGS) $(SRC) $(LIBFTA) -o $(NAME) -lm
 	@echo "$(NAME) created"
 
 $(LIBFTA):
