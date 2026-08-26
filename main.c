@@ -22,24 +22,26 @@ int main(int argc, char** argv)
 	struct			timeval timeout;
 	struct			timeval *tv;
 	struct			sigaction sa;
+
 	rtt_data		rtts;
 	long long		timeleft;
 	socklen_t		fromlen;
 	ssize_t			nread;
 	fd_set			readfds;
 	size_t			seq;
-	
-	// float			stddev;
-	char			ipstr[INET_ADDRSTRLEN];
+
 	char			buf[BUF_SIZE];
+	char			ipstr[INET_ADDRSTRLEN];
+	char			fromstr[INET_ADDRSTRLEN];
+
 	int				status;
 	int				nsent;
 	int				nrecv;
 	int				loss;
 	int				ret;
 	int				ip_header_len;
+	int				embd_len;
 	int				reply_len;
-	// size_t len;
 	
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	
@@ -74,15 +76,25 @@ int main(int argc, char** argv)
 		return 1;
 	}
 	printf("PING %s (%s): 56 data bytes\n", argv[1], ipstr);
+
+	// int ttl = 1;
+	// setsockopt(socketfd, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl));
 	
 	nrecv = 0;
 	nsent = 0;
 	loss = 0;
 	seq = -1;
 	init_rtts(&rtts);
-
+	
+	int i = 0;
+	
 	while (!stop)
 	{
+		
+		if (i == 5) {
+			int ttl = 1;
+			setsockopt(socketfd, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl));
+		}
 
 		build_icmp_echo(&pkt, ++seq);
 		status = sendto(socketfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)dest, sizeof(*dest));
@@ -121,19 +133,40 @@ int main(int argc, char** argv)
 		ip_hdr = (struct ip *)buf;
 		ip_header_len = ip_hdr->ip_hl * 4;
 		icmp_hdr = (struct icmphdr *)(buf + ip_header_len);
+		
 		if (icmp_hdr->type == ICMP_ECHOREPLY && icmp_hdr->un.echo.id == pkt.hdr.un.echo.id \
 			&& icmp_hdr->un.echo.sequence == pkt.hdr.un.echo.sequence
 			&& checksum(icmp_hdr, nread - ip_header_len) == 0)
-		{
-			
-			tv = (struct timeval *)(buf + ip_header_len + sizeof(struct icmphdr));
-			calc_rtt(*tv, &rtts);
-			reply_len = nread - ip_header_len;
-			nrecv++;
-			printf("%d bytes from %s: icmp_seq=%d time=%.3f ms\n", reply_len, ipstr, ntohs(icmp_hdr->un.echo.sequence), rtts.rtt);
-		}
+			{
+				
+				tv = (struct timeval *)(buf + ip_header_len + sizeof(struct icmphdr));
+				calc_rtt(*tv, &rtts);
+				reply_len = nread - ip_header_len;
+				nrecv++;
+				printf("%d bytes from %s: icmp_seq=%d ttl=%d time=%.3f ms\n", reply_len, ipstr, ntohs(icmp_hdr->un.echo.sequence), ip_hdr->ip_ttl, rtts.rtt);
+			}
+			else if (icmp_hdr->type == ICMP_TIME_EXCEEDED || icmp_hdr->type == ICMP_DEST_UNREACH)
+			{
+				ip_hdr = (struct ip *)(buf + ip_header_len + sizeof(struct icmphdr));
+				embd_len = ip_hdr->ip_hl * 4;
+				icmp_hdr = (struct icmphdr *)(buf + ip_header_len + sizeof(struct icmphdr) + embd_len);		
+				
+				if (icmp_hdr->un.echo.id == pkt.hdr.un.echo.id \
+					&& icmp_hdr->un.echo.sequence == pkt.hdr.un.echo.sequence)
+				{
+						
+					icmp_hdr = (struct icmphdr *)(buf + ip_header_len);
+					inet_ntop(AF_INET, &(from.sin_addr), fromstr, sizeof(fromstr));
+					
+					if (icmp_hdr->type == ICMP_TIME_EXCEEDED)
+						printf("From %s icmp_seq=%d Time to live exceeded\n", fromstr, ntohs(pkt.hdr.un.echo.sequence));
+					else if (icmp_hdr->type == ICMP_DEST_UNREACH)
+						printf("From %s icmp_seq=%d Destination Host Unreachable\n", fromstr, ntohs(pkt.hdr.un.echo.sequence));
+				}
+			}
 		timeleft = timeout.tv_sec * 1000000LL + timeout.tv_usec;
 		usleep(timeleft);
+		i++;
 	}
 
 	if (nsent != 0)
