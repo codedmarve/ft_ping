@@ -17,8 +17,15 @@
 #include <unistd.h>
 #include <string.h>
 #include <signal.h>
+#include <errno.h>
+#include <ctype.h>
+#include <stdbool.h>
+#include <time.h>
 
 #define BUF_SIZE 1024
+#define ONE_SEC 1000000
+#define TEN_SEC 10000000
+
 
 /* visual for the icmphdr struct defined in <netinet/ip_icmp.h
 
@@ -59,6 +66,22 @@ struct ip {
     struct in_addr ip_src, ip_dst; // source and dest address
 }; */
 
+
+typedef struct input_data {
+	
+	int		c;
+	int		ttl;
+	bool	c_flag;
+	
+	char	*addr;
+
+	int				status;
+	struct			addrinfo hints;
+	struct			addrinfo *result;
+	
+
+} input_data;
+
 struct icmp_packet {
     struct icmphdr hdr;
     char msg[56];   // arbitrary payload, real ping uses 56 bytes of data
@@ -78,10 +101,19 @@ typedef struct rtt_data {
 
 } rtt_data;
 
-void				init_hints(struct addrinfo *hints);
-void				build_icmp_echo(struct icmp_packet *pkt, int seq);
-unsigned short		checksum(void *b, int len);
+// typedef struct ping_data {
+
+
+
+// } ping_data;
+
+long long			now_usec(void);
 void				init_rtts(rtt_data *rtts);
+unsigned short		checksum(void *b, int len);
+int					all_digits(const char *str);
+void				init_hints(struct addrinfo *hints);
 void 				calc_rtt(struct timeval start, rtt_data *rtts);
+void				build_icmp_echo(struct icmp_packet *pkt, int seq);
+short int					parser(int argc, char **argv, input_data *data);
 
 #endif
