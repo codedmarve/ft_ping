@@ -1,30 +1,27 @@
-NAME		=		ft_ping
+NAME		=	ft_ping
 
-SRC			=		*.c libft/*.c 
+CC			=	gcc
+CFLAGS		=	-Wall -Wextra -Werror
 
-CC			=		gcc
+SRCS		=	main.c parser.c utils.c packet.c reply.c
+OBJS		=	$(SRCS:.c=.o)
+HDRS		=	ft_ping.h
 
-CFLAGS		=		-Werror -Wextra -Wall
+all:		$(NAME)
 
-LIBFTDIR	=		libft/
+$(NAME):	$(OBJS)
+			@$(CC) $(CFLAGS) $(OBJS) -o $(NAME) -lm
+			@echo "$(NAME) created"
 
-LIBFTA		=		libft.a
-
-
-all:	$(NAME)
-
-$(NAME):	$(SRC) $(LIBFTA)
-	@$(CC) $(CFLAGS) $(SRC) $(LIBFTA) -o $(NAME) -lm
-	@echo "$(NAME) created"
-
-$(LIBFTA):
-	@cd ./$(LIBFTDIR) && make all
-	@cp libft/libft.a .
+%.o:		%.c $(HDRS)
+			@$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-		@cd $(LIBFTDIR) && make fclean
+			@rm -f $(OBJS)
 
-fclean: clean
-		@rm -f $(NAME)
+fclean:		clean
+			@rm -f $(NAME)
 
-re: fclean all
+re:			fclean all
+
+.PHONY:		all clean fclean re

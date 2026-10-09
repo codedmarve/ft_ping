@@ -1,27 +1,6 @@
 #include "ft_ping.h"
 
-int	my_isdigit(int d)
-{
-	if ((d >= '0' && d <= '9') || d == '-')
-		return (1);
-	return (0);
-}
 
-int all_digits(const char *str) {
-    // Empty string is considered not all digits
-    if (*str == '\0') {
-        return 1;
-    }
-
-    while (*str != '\0') {
-        if (!my_isdigit((unsigned char)*str)) {
-            return 2;  // Found a non-digit
-        }
-        str++;
-    }
-
-    return 0;
-}
 
 long long	now_usec(void)
 {
@@ -40,11 +19,12 @@ void	init_hints(struct addrinfo *hints)
 	memset(hints, 0, sizeof(*hints));
 	hints->ai_family = AF_INET;    /* Allow IPv4 */
 	hints->ai_socktype = SOCK_RAW;
-	hints->ai_flags = 0;
+	hints->ai_flags = AI_CANONNAME;	/* so we can print the canonical name */
 	hints->ai_protocol = IPPROTO_ICMP;
 }
 void	init_rtts(rtt_data *rtts)
 {
+	rtts->count = 0;
 	rtts->min = -1;
 	rtts->max = 0;
 	rtts->mean = 0;
@@ -60,6 +40,7 @@ void calc_rtt(struct timeval start, rtt_data *rtts)
 	gettimeofday(&end, NULL);
 	us = (end.tv_sec - start.tv_sec) * 1000000LL + (end.tv_usec - start.tv_usec);
 	rtts->rtt = us / 1000.0;
+	rtts->count++;
 
 	rtts->total_rtt += rtts->rtt;
 	rtts->total_rttsq +=  rtts->rtt * rtts->rtt;
@@ -73,14 +54,15 @@ void calc_rtt(struct timeval start, rtt_data *rtts)
 		rtts->max = rtts->rtt;
 }
 
-void	build_icmp_echo(struct icmp_packet *pkt, int seq)
+/* ident is already in network byte order */
+void	build_icmp_echo(struct icmp_packet *pkt, int seq, uint16_t ident)
 {
 	struct timeval tv;
 
 	memset(pkt, 0, sizeof(*pkt));
 	pkt->hdr.type = ICMP_ECHO;
 	pkt->hdr.code = 0;
-	pkt->hdr.un.echo.id = htons(getpid() & 0XFFFF);
+	pkt->hdr.un.echo.id = ident;
 	pkt->hdr.un.echo.sequence = htons(seq);
 
 	memset(pkt->msg, 0xA5, sizeof(pkt->msg));
@@ -90,7 +72,6 @@ void	build_icmp_echo(struct icmp_packet *pkt, int seq)
 	
 	pkt->hdr.checksum = 0;
 	pkt->hdr.checksum = checksum(pkt, sizeof(*pkt));
-	// printf("checksum = %d, rechecksum == %d\n", pkt->hdr.checksum, checksum(pkt, sizeof(*pkt)));
 }
 
 unsigned short checksum(void *b, int len)
@@ -109,4 +90,101 @@ unsigned short checksum(void *b, int len)
     sum += (sum >> 16);                   // add any carry from folding
     result = ~sum;                        // one's complement
     return result;
+}
+
+/*
+** ICMP error strings, matching inetutils-2.0.
+** Row 0 = ICMP_DEST_UNREACH, row 1 = ICMP_TIME_EXCEEDED.
+** Static storage guarantees every slot not listed here is NULL, so codes 9
+** and 10 (deliberately absent, as in inetutils) and any code that has no
+** entry fall through to the "Unknown Code" text in icmp_diag().
+*/
+static const char *const diag[2][DIAG_CODES] = {
+
+	[0] = {
+
+		[ICMP_NET_UNREACH] 		= 	"Destination Net Unreachable",
+		[ICMP_HOST_UNREACH] 	= 	"Destination Host Unreachable",
+		[ICMP_PROT_UNREACH] 	= 	"Destination Protocol Unreachable",
+		[ICMP_PORT_UNREACH] 	= 	"Destination Port Unreachable",
+		[ICMP_FRAG_NEEDED] 		= 	"Fragmentation needed and DF set",
+		[ICMP_SR_FAILED] 		= 	"Source Route Failed",
+		[ICMP_NET_UNKNOWN] 		= 	"Network Unknown",
+		[ICMP_HOST_UNKNOWN] 	= 	"Host Unknown",
+		[ICMP_HOST_ISOLATED] 	= 	"Host Isolated",
+		[ICMP_NET_UNR_TOS] 		= 	"Destination Network Unreachable At This TOS",
+		[ICMP_HOST_UNR_TOS] 	= 	"Destination Host Unreachable At This TOS",
+		[ICMP_PKT_FILTERED] 	= 	"Packet Filtered",
+		[ICMP_PREC_VIOLATION] 	= 	"Precedence Violation",
+		[ICMP_PREC_CUTOFF] 		= 	"Precedence Cutoff"
+	},
+	[1] = {
+
+		[ICMP_EXC_TTL] = "Time to live exceeded",
+		[ICMP_EXC_FRAGTIME] = "Frag reassembly time exceeded"
+	}
+
+};
+
+
+/*
+** Returns the text describing an ICMP error. Never returns NULL.
+** Known (type, code) pairs return the table string. Anything else is
+** formatted into buf, the way inetutils reports it:
+**   "Dest Unreachable, Unknown Code: 9"
+**   "Bad ICMP type: 5"
+*/
+const char	*icmp_diag(int type, int code, char *buf, size_t size)
+{
+	int			row;
+	const char	*prefix;
+
+	if (type == ICMP_DEST_UNREACH)
+	{
+		row = 0;
+		prefix = "Dest Unreachable";
+	}
+	else if (type == ICMP_TIME_EXCEEDED)
+	{
+		row = 1;
+		prefix = "Time exceeded";
+	}
+	else
+	{
+		snprintf(buf, size, "Bad ICMP type: %d", type);
+		return (buf);
+	}
+	if (code >= 0 && code < DIAG_CODES && diag[row][code] != NULL)
+		return (diag[row][code]);
+	snprintf(buf, size, "%s, Unknown Code: %d", prefix, code);
+	return (buf);
+}
+/*
+** Sequence bitmap used to spot duplicate replies, like inetutils' ping_cktab.
+** 128 bytes = 1024 sequence numbers, indexed modulo that, so a very long run
+** eventually reuses a bit. The bit is cleared when a sequence is sent and set
+** when its reply arrives; a reply whose bit is already set is a duplicate.
+*/
+void	seq_clear(unsigned char *tab, size_t seq)
+{
+	size_t	n;
+
+	n = seq % CKTAB_BITS;
+	tab[n >> 3] &= ~(1 << (n & 7));
+}
+
+void	seq_set(unsigned char *tab, size_t seq)
+{
+	size_t	n;
+
+	n = seq % CKTAB_BITS;
+	tab[n >> 3] |= (1 << (n & 7));
+}
+
+bool	seq_is_set(const unsigned char *tab, size_t seq)
+{
+	size_t	n;
+
+	n = seq % CKTAB_BITS;
+	return ((tab[n >> 3] & (1 << (n & 7))) != 0);
 }

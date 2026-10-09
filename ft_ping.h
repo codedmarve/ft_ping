@@ -21,10 +21,17 @@
 #include <ctype.h>
 #include <stdbool.h>
 #include <time.h>
+#include <limits.h>
 
 #define BUF_SIZE 1024
 #define ONE_SEC 1000000
 #define TEN_SEC 10000000
+#define DIAG_CODES 16		/* width of each row of the ICMP error table */
+#define DIAG_BUF 64			/* fits "Dest Unreachable, Unknown Code: 255" */
+#define EX_USAGE 64			/* exit status for a command line error */
+#define PARSE_DONE (-1)		/* parser handled everything: exit successfully */
+#define CKTAB_SIZE 128		/* bytes of sequence bitmap, as in inetutils */
+#define CKTAB_BITS (CKTAB_SIZE * 8)
 
 
 /* visual for the icmphdr struct defined in <netinet/ip_icmp.h
@@ -72,6 +79,7 @@ typedef struct input_data {
 	int		c;
 	int		ttl;
 	bool	c_flag;
+	bool	verbose;
 	
 	char	*addr;
 
@@ -82,6 +90,7 @@ typedef struct input_data {
 
 } input_data;
 
+
 struct icmp_packet {
     struct icmphdr hdr;
     char msg[56];   // arbitrary payload, real ping uses 56 bytes of data
@@ -89,6 +98,7 @@ struct icmp_packet {
 
 typedef struct rtt_data {
 
+	int				count;		/* replies that carried a timestamp */
 	float			rtt;
 	float			min;
 	float			max;
@@ -101,19 +111,40 @@ typedef struct rtt_data {
 
 } rtt_data;
 
-// typedef struct ping_data {
+/*
+** Everything the receive path needs: where we are pinging, how to recognise
+** our own packets, and the running totals.
+*/
+typedef struct ping_ctx {
 
+	struct sockaddr_in	*dest;
+	uint16_t			ident;
+	bool				verbose;
+	unsigned char		cktab[CKTAB_SIZE];	/* seen sequence numbers */
+	rtt_data			rtts;
+	int					nsent;	/* packets sent */
+	int					nrecv;	/* echo replies accepted, duplicates excluded */
+	int					nresp;	/* any accepted packet, errors included */
+	int					ndup;	/* duplicate echo replies */
 
-
-// } ping_data;
+} ping_ctx;
 
 long long			now_usec(void);
 void				init_rtts(rtt_data *rtts);
 unsigned short		checksum(void *b, int len);
-int					all_digits(const char *str);
 void				init_hints(struct addrinfo *hints);
+const char			*icmp_diag(int type, int code, char *buf, size_t size);
 void 				calc_rtt(struct timeval start, rtt_data *rtts);
-void				build_icmp_echo(struct icmp_packet *pkt, int seq);
-short int					parser(int argc, char **argv, input_data *data);
+void				build_icmp_echo(struct icmp_packet *pkt, int seq, uint16_t ident);
+struct icmphdr		*icmp_header(char *buf, ssize_t len, int *hlen, const char *from);
+bool				is_our_error(char *icmp, ssize_t len, struct in_addr dst, uint16_t ident);
+void				print_quoted_packet(const char *icmp);
+void				seq_clear(unsigned char *tab, size_t seq);
+void				seq_set(unsigned char *tab, size_t seq);
+bool				seq_is_set(const unsigned char *tab, size_t seq);
+int					parser(int argc, char **argv, input_data *data);
+void				handle_packet(ping_ctx *ctx, char *buf, ssize_t nread,
+						const char *fromstr);
+void				print_statistics(const ping_ctx *ctx, const char *host);
 
 #endif
