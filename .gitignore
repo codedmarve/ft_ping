@@ -2,3 +2,4 @@ ft_ping
 ft_ping.pdf
 inetutils-2.0/
 *.o
+.vscode/
