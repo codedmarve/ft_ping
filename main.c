@@ -69,10 +69,16 @@ int	main(int argc, char **argv)
 	init_rtts(&ctx.rtts);
 	inet_ntop(AF_INET, &(ctx.dest->sin_addr), ipstr, sizeof(ipstr));
 
+	/* A raw ICMP socket needs CAP_NET_RAW. Say so plainly, the way the
+	   reference does, instead of leaving the user with a bare errno. */
 	socketfd = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
 	if (socketfd == -1)
 	{
-		perror("socket");
+		if (errno == EPERM || errno == EACCES)
+			fprintf(stderr, "%s: Lacking privilege for icmp socket.\n",
+				argv[0]);
+		else
+			perror("socket");
 		freeaddrinfo(data.result);
 		return (1);
 	}

@@ -187,7 +187,11 @@ int	parser(int argc, char **argv, input_data *data)
 				return (1);
 			continue;
 		}
-		if (strcmp(argv[i], "-?") == 0 || strcmp(argv[i], "--help") == 0)
+		/* The subject and the reference both spell this "-?", but that is a
+		   glob character in most shells, so "-h" is accepted as an alias.
+		   The help text itself stays identical to the reference's. */
+		if (strcmp(argv[i], "-?") == 0 || strcmp(argv[i], "-h") == 0
+			|| strcmp(argv[i], "--help") == 0)
 		{
 			print_help(argv[0]);
 			return (PARSE_DONE);

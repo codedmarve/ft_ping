@@ -93,13 +93,21 @@ unsigned short checksum(void *b, int len)
 }
 
 /*
-** ICMP error strings, matching inetutils-2.0.
-** Row 0 = ICMP_DEST_UNREACH, row 1 = ICMP_TIME_EXCEEDED.
-** Static storage guarantees every slot not listed here is NULL, so codes 9
-** and 10 (deliberately absent, as in inetutils) and any code that has no
-** entry fall through to the "Unknown Code" text in icmp_diag().
+** Returns the text describing an ICMP error. Never returns NULL.
+** Known (type, code) pairs return the table string. Anything else is
+** formatted into buf, the way inetutils reports it:
+**   "Dest Unreachable, Unknown Code: 9"
+**   "Bad ICMP type: 5"
+**
+** The table lives inside the function, not at file scope, so the signal flag
+** in main.c stays the program's only global. Row 0 = ICMP_DEST_UNREACH,
+** row 1 = ICMP_TIME_EXCEEDED. Static storage guarantees every slot not listed
+** here is NULL, so codes 9 and 10 (deliberately absent, as in inetutils) and
+** any code with no entry fall through to the "Unknown Code" text below.
 */
-static const char *const diag[2][DIAG_CODES] = {
+const char	*icmp_diag(int type, int code, char *buf, size_t size)
+{
+	static const char *const	diag[2][DIAG_CODES] = {
 
 	[0] = {
 
@@ -124,18 +132,7 @@ static const char *const diag[2][DIAG_CODES] = {
 		[ICMP_EXC_FRAGTIME] = "Frag reassembly time exceeded"
 	}
 
-};
-
-
-/*
-** Returns the text describing an ICMP error. Never returns NULL.
-** Known (type, code) pairs return the table string. Anything else is
-** formatted into buf, the way inetutils reports it:
-**   "Dest Unreachable, Unknown Code: 9"
-**   "Bad ICMP type: 5"
-*/
-const char	*icmp_diag(int type, int code, char *buf, size_t size)
-{
+	};
 	int			row;
 	const char	*prefix;
 
